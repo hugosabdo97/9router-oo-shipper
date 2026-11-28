@@ -74,16 +74,44 @@ def refresh_node_cache():
 
 
 def connection_meta(provider, connection_id):
-    """Ambil label pendek, base_url, dan nama panjang untuk satu request."""
+    """Ambil label pendek, base_url, dan nama panjang untuk satu request.
+    Jika provider adalah OAuth/API bawaan seperti gemini/codex/antigravity/kiro,
+    isi base_url standar agar tidak kosong."""
     info = CONN_INFO.get(connection_id) or {}
     if info:
         short = info.get("prefix") or info.get("name") or provider
-        return short, info.get("name") or short, info.get("base_url") or ""
-    # fallback: node table
+        b_url = info.get("base_url") or ""
+        if not b_url:
+            # Fallback based on provider type
+            p_lower = (info.get("provider") or provider).lower()
+            if "gemini" in p_lower:
+                b_url = "https://generativelanguage.googleapis.com/v1beta"
+            elif "codex" in p_lower:
+                b_url = "https://api.openai.com/v1"
+            elif "antigravity" in p_lower or "vertex" in p_lower:
+                b_url = "https://us-central1-aiplatform.googleapis.com"
+            elif "github" in p_lower:
+                b_url = "https://models.github.ai/inference"
+        return short, info.get("name") or short, b_url
+
+    # fallback: node table atau direct provider string
     if provider in NODE_NAMES:
         short = NODE_PREFIX.get(provider) or NODE_NAMES[provider]
         return short, NODE_NAMES[provider], ""
-    return provider, provider, ""
+    
+    # Fallback untuk direct provider string (mis. 'gemini', 'codex', 'antigravity')
+    p_lower = provider.lower()
+    default_url = ""
+    if "gemini" in p_lower:
+        default_url = "https://generativelanguage.googleapis.com/v1beta"
+    elif "codex" in p_lower:
+        default_url = "https://api.openai.com/v1"
+    elif "antigravity" in p_lower:
+        default_url = "https://us-central1-aiplatform.googleapis.com"
+    elif "github" in p_lower:
+        default_url = "https://models.github.ai/inference"
+
+    return provider, provider, default_url
 
 
 def load_state():
