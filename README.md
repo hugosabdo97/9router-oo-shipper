@@ -8,62 +8,7 @@ A robust, daemonized Python script that monitors 9Router's internal SQLite datab
 
 ## Data Flow
 
-```text
-   ┌──────────────────────────────────────────────────────────┐
-   │  1. UPSTREAM                                             │
-   │                                                          │
-   │   Client ──HTTP──> 9Router  ──>  provider APIs           │
-   │                      │           (gemini, openai-compat) │
-   │                      │                                   │
-   │                      │ every finished request is         │
-   │                      │ persisted as one row              │
-   └──────────────────────┼───────────────────────────────────┘
-                          ▼
-   ┌──────────────────────────────────────────────────────────┐
-   │  2. SOURCE OF TRUTH                                      │
-   │                                                          │
-   │   /root/.9router/db/data.sqlite                          │
-   │     ├── requestDetails      (one row per request)        │
-   │     └── providerConnections (UUID -> readable name)      │
-   │                                                          │
-   │   No log files. No stdout. This is the only durable      │
-   │   per-request record 9Router produces.                   │
-   └──────────────────────┬───────────────────────────────────┘
-                          │  poll every POLL_SECONDS (10s)
-                          │  read-only, cursor in STATE_FILE
-                          ▼
-   ┌──────────────────────────────────────────────────────────┐
-   │  3. SHIPPER  (router9_oo_shipper.py, systemd)            │
-   │                                                          │
-   │   read new rows ──> build flat record:                   │
-   │       • unwrap nested JSON error payloads                │
-   │       • resolve connectionId -> provider label           │
-   │       • fill base_url for OAuth providers                │
-   │       • split latency / token counters into numbers      │
-   │       • convert ISO-8601 -> epoch millis (UTC)           │
-   │                                                          │
-   │   cursor advances ONLY after OO acknowledges all rows    │
-   └──────────────────────┬───────────────────────────────────┘
-                          │  HTTP POST JSON batch
-                          │  /api/<org>/<stream>/_json
-                          ▼
-   ┌──────────────────────────────────────────────────────────┐
-   │  4. DESTINATION                                          │
-   │                                                          │
-   │   OpenObserve  ──  org: default  ──  stream: router9_events
-   │                                                          │
-   │   searchable fields: _timestamp, provider, model,        │
-   │   status, error_code, latency_total_ms, prompt_tokens,   │
-   │   completion_tokens, cached_tokens, base_url, message    │
-   └──────────────────────────────────────────────────────────┘
-```
-
-Failure behaviour at each hop:
-
-- **9Router dies** — nothing new lands in SQLite; the shipper idles and ships nothing.
-- **Shipper dies** — SQLite keeps accumulating; on restart the saved cursor resumes, so no rows are lost and none are duplicated.
-- **OpenObserve rejects a batch** — the cursor stays put and the same rows are retried on the next poll.
-- **Timestamp handling wrong** — the stream fills but every dashboard query returns empty, because `_timestamp` falls outside the query window.
+![9Router to OpenObserve data flow](assets/data-flow.png)
 
 ## Features
 
