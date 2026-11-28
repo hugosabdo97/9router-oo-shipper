@@ -2,6 +2,10 @@
 
 A robust, daemonized Python script to monitor 9Router's internal SQLite database and ship operational logs (including 429 quota errors, model usage, and latency metrics) to OpenObserve.
 
+## Preview
+
+![OpenObserve Log Detail Preview](assets/openobserve-log-detail.jpg)
+
 ## Features
 - **SQLite Polling:** Automatically tails 9Router's internal `requestDetails` table.
 - **Enriched Logging:** Resolves internal UUIDs to human-readable provider names (e.g., `openai-compatible`, `gemini`).
